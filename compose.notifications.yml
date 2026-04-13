@@ -1,0 +1,18 @@
+services:
+  mqtt-notif:
+    image: ghcr.io/y0ug/mqtt-notif:v0.1.5
+    container_name: mqtt-notif
+    restart: unless-stopped
+    environment:
+      MQTT_USERNAME: ${MQTT_NOTIF_USERNAME}
+      MQTT_PASSWORD: ${MQTT_NOTIF_PASSWORD}
+      MQTT_URL: ${MQTT_NOTIF_URL}
+      MQTT_HOSTNAME: ${MQTT_NOTIF_HOSTNAME}
+      MQTT_PORT: ${MQTT_NOTIF_PORT}
+      APPRISE_URL: ${MQTT_NOTIF_APPRISE_URL}
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    external: true

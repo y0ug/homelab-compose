@@ -1,0 +1,13 @@
+networks:
+  unifi-internal:
+  proxy:
+    name: proxy
+
+include:
+  - compose.infra.yml
+  - compose.media.yml
+  - compose.downloads.yml
+  - compose.network.yml
+  - compose.storage.yml
+  - compose.notifications.yml
+  - compose.monitoring.yml

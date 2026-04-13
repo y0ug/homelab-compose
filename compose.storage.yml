@@ -1,0 +1,30 @@
+services:
+  samba:
+    image: ghcr.io/servercontainers/samba:latest
+    container_name: samba
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      TZ: ${TZ}
+      ACCOUNT_rick: ${SAMBA_RICK_PASSWORD}
+      ACCOUNT_rick_: ${SAMBA_RICK_RO_PASSWORD}
+      UID_rick: "10000"
+      UID_rick_: "10001"
+      SAMBA_CONF_MAP_TO_GUEST: "Never"
+      SAMBA_GLOBAL_CONFIG_security: "user"
+      SAMBA_GLOBAL_CONFIG_passdb_SPACE_backend: "smbpasswd"
+      SAMBA_GLOBAL_CONFIG_server_SPACE_min_SPACE_protocol: "SMB2"
+      SAMBA_GLOBAL_CONFIG_vfs_SPACE_objects: "shadow_copy2"
+      SAMBA_GLOBAL_CONFIG_shadow_COLON_snapdir: ".snapshots"
+      SAMBA_GLOBAL_CONFIG_shadow_COLON_sort: "desc"
+      SAMBA_GLOBAL_CONFIG_shadow_COLON_snapdirseverywhere: "yes"
+      SAMBA_GLOBAL_CONFIG_shadow_COLON_basedir: ""
+      SAMBA_GLOBAL_CONFIG_shadow_COLON_delimiter: "@GMT"
+      SAMBA_GLOBAL_CONFIG_printcap_SPACE_name: "/dev/null"
+      SAMBA_GLOBAL_CONFIG_load_SPACE_printers: "no"
+      SAMBA_VOLUME_CONFIG_rick: "[rick];path = /share/rick;valid users = rick rick_;read list = rick_;write list = rick;browseable = yes;veto files = /.snapshots/;delete veto files = no"
+      SAMBA_VOLUME_CONFIG_labvz: "[labvz];path = /share/labvz;valid users = rick rick_;read list = rick_;write list = rick;browseable = yes;veto files = /.snapshots/;delete veto files = no"
+    volumes:
+      - /mnt/data/rick:/share/rick
+      - /mnt/data/labvz:/share/labvz
+      - ${CONFIG_ROOT}/samba:/var/lib/samba

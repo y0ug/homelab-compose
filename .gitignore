@@ -1,0 +1,41 @@
+# Secrets — the only .env* file that belongs in git is .env.example
+.env
+.env.*
+!.env.example
+
+# Credential / key material of any kind
+*.pem
+*.key
+*.crt
+*.cer
+*.p12
+*.pfx
+*.pub
+id_rsa*
+id_ed25519*
+known_hosts
+credentials*
+secrets*
+*.secret
+*_secret
+*_token
+
+# Runtime state that sometimes leaks into the repo dir
+**/data/
+**/logs/
+*.log
+*.sqlite
+*.sqlite-journal
+*.db
+
+# Claude Code local harness state
+.claude/
+
+# Editor / OS junk
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.idea/
+.vscode/

@@ -1,0 +1,58 @@
+# Common snippet for internal services
+(internal) {
+	tls {
+		dns cloudflare {env.CF_API_TOKEN}
+	}
+}
+
+# -- Media --
+plex.{$DOMAIN} {
+	import internal
+	reverse_proxy plex:32400
+}
+
+torrent.{$DOMAIN}, qbittorrent.{$DOMAIN} {
+	import internal
+	reverse_proxy gluetun:8080
+}
+
+usenet.{$DOMAIN}, sabnzbd.{$DOMAIN} {
+	import internal
+	reverse_proxy sabnzbd:8080
+}
+
+radarr.{$DOMAIN} {
+	import internal
+	reverse_proxy radarr:7878
+}
+
+sonarr.{$DOMAIN} {
+	import internal
+	reverse_proxy sonarr:8989
+}
+
+prowlarr.{$DOMAIN} {
+	import internal
+	reverse_proxy prowlarr:9696
+}
+
+grafana.{$DOMAIN} {
+	import internal
+	reverse_proxy grafana:3000
+}
+
+prometheus.{$DOMAIN} {
+	import internal
+	reverse_proxy prometheus:9090
+}
+
+unifi.{$DOMAIN} {
+        import internal
+        reverse_proxy unifi-controller:8443 {
+                header_up X-Forwarded-Proto {scheme}
+                header_up X-Real-IP {remote_host}
+                transport http {
+                        tls_insecure_skip_verify
+                }
+        }
+}

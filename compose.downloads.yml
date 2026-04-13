@@ -1,0 +1,92 @@
+services:
+  gluetun:
+    image: qmcgaw/gluetun:latest
+    container_name: gluetun
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+    environment:
+      TZ: ${TZ}
+      VPN_SERVICE_PROVIDER: airvpn
+      VPN_TYPE: wireguard
+      WIREGUARD_PRIVATE_KEY: ${VPN_WIREGUARD_PRIVATE_KEY}
+      WIREGUARD_PRESHARED_KEY: ${VPN_WIREGUARD_PRESHARED_KEY}
+      WIREGUARD_ADDRESSES: ${VPN_WIREGUARD_ADDRESSES}
+      WIREGUARD_MTU: "1320"
+      SERVER_COUNTRIES: Netherlands
+      FIREWALL_INPUT_PORTS: "8080"
+      FIREWALL_VPN_INPUT_PORTS: "5854"
+    volumes:
+      - ${CONFIG_ROOT}/gluetun:/gluetun
+    ports:
+      - "8880:8080"
+      - "5854:5854"
+      - "5854:5854/udp"
+    networks:
+      proxy:
+        aliases:
+          - qbittorrent
+    healthcheck:
+      test: ["CMD", "/gluetun-entrypoint", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  qbittorrent:
+    image: ghcr.io/hotio/qbittorrent:latest
+    container_name: qbittorrent
+    restart: unless-stopped
+    network_mode: "service:gluetun"
+    depends_on:
+      gluetun:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ}
+      PUID: ${PUID}
+      PGID: ${PGID}
+    volumes:
+      - ${CONFIG_ROOT}/qbittorrent:/config
+      - ${CACHE_ROOT}/qbittorrent:/downloads
+      - ${MEDIA_ROOT}:/data
+
+  sabnzbd:
+    image: ghcr.io/hotio/sabnzbd:latest
+    container_name: sabnzbd
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ}
+      PUID: ${PUID}
+      PGID: ${PGID}
+    volumes:
+      - ${CONFIG_ROOT}/sabnzbd:/config
+      - ${CACHE_ROOT}/sabnzbd:/downloads
+      - ${MEDIA_ROOT}:/data
+    networks:
+      - proxy
+
+  prowlarr:
+    image: ghcr.io/hotio/prowlarr:latest
+    container_name: prowlarr
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ}
+      PUID: ${PUID}
+      PGID: ${PGID}
+    volumes:
+      - ${CONFIG_ROOT}/prowlarr:/config
+      - ${MEDIA_ROOT}:/data
+    networks:
+      - proxy
+
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    container_name: flaresolverr
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ}
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    external: true

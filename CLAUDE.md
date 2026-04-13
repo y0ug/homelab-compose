@@ -4,26 +4,41 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Docker Compose homelab stack running on a single host. All services are defined in one `docker-compose.yml` and share a `.env` file for configuration.
+Docker Compose homelab stack. All services are defined in one `docker-compose.yml`. Non-secret host config lives in `hosts/<hostname>.env` (committed, one file per machine); secrets live in Bitwarden Secrets Manager and are injected at runtime by the `./dc` wrapper.
 
 ## Commands
 
+Always use `./dc` instead of raw `docker compose`. The wrapper:
+1. Sources `$HOME/.bws.env` for the BWS access token and project ID.
+2. Selects `hosts/$(hostname -s).env` as the compose `--env-file` (fails loudly if missing).
+3. Runs `bws run -- docker compose --env-file hosts/<host>.env ...`, so BWS-managed secrets are injected as env vars.
+
+Raw `docker compose` will leave every `${SECRET}` unset and also won't pick up the host env file — containers will fail to start.
+
 ```bash
 # Bring up all services
-docker compose up -d
+./dc up -d
 
 # Bring up a single service
-docker compose up -d <service-name>
+./dc up -d <service-name>
 
 # Rebuild Caddy image (after changing Dockerfile.caddy or Caddyfile)
-docker compose build caddy && docker compose up -d caddy
+./dc build caddy && ./dc up -d caddy
 
 # View logs
-docker compose logs -f <service-name>
+./dc logs -f <service-name>
 
-# Restart a service
+# Restart a service (no BWS needed — env is baked into the container at create time)
 docker compose restart <service-name>
 ```
+
+## Secrets
+
+Secrets live in Bitwarden Secrets Manager, not the host env file. The BWS access token and project ID are in `$HOME/.bws.env` (mode 600, outside the repo). `hosts/<hostname>.env` holds only non-secret host configuration (paths, domain, TZ, PUID, MQTT endpoint, etc.).
+
+BWS-managed keys currently seeded: `CF_API_TOKEN`, `CLOUDFLARE_TUNNEL_TOKEN`, `AUTHENTIK_SECRET_KEY`, `AUTHENTIK_POSTGRES_PASSWORD`, `AUTHENTIK_BOOTSTRAP_PASSWORD`, `GATUS_POSTGRES_PASSWORD`, `GATUS_TELEGRAM_TOKEN`, `GATUS_TELEGRAM_CHATID`, `MONGO_ROOT_PASSWORD`, `MONGO_UNIFI_PASSWORD`, `VPN_WIREGUARD_PRIVATE_KEY`, `VPN_WIREGUARD_PRESHARED_KEY`, `SAMBA_RICK_PASSWORD`, `SAMBA_RICK_RO_PASSWORD`, `MQTT_NOTIF_USERNAME`, `MQTT_NOTIF_PASSWORD`, `MQTT_NOTIF_APPRISE_URL`, `MOSQUITTO_SHELLY_PASSWORD`, `MOSQUITTO_PROM_PASSWORD`.
+
+Compose interpolates `${VAR}` at `up`/`create` time only, so secrets get baked into containers when they're created. Container restarts, Docker daemon restarts, and host reboots do NOT require BWS access — only `./dc up`, `./dc build`, and anything else that recreates a container does. That's why there's no systemd unit wiring BWS into boot.
 
 ## Architecture
 

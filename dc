@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+set -a; . "$HOME/.bws.env"; set +a
+HOST_ENV="hosts/$(hostname -s).env"
+[ -f "$HOST_ENV" ] || { echo "dc: missing $HOST_ENV (create it for this host)" >&2; exit 1; }
+exec bws run --project-id "$BWS_PROJECT_ID" -- docker compose --env-file "$HOST_ENV" "$@"

@@ -1,7 +1,7 @@
-# Secrets — the only .env* file that belongs in git is .env.example
+# Secrets: .env is legacy and should never be committed. Host config now lives
+# in hosts/<hostname>.env and IS committed (non-secret only).
 .env
 .env.*
-!.env.example
 
 # Credential / key material of any kind
 *.pem

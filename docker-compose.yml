@@ -5,6 +5,7 @@ networks:
 
 include:
   - compose.infra.yml
+  - compose.auth.yml
   - compose.media.yml
   - compose.downloads.yml
   - compose.network.yml

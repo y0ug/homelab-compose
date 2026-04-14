@@ -5,6 +5,26 @@
 	}
 }
 
+# Forward-auth snippet — gates a site behind tinyauth/lldap
+(protected) {
+	forward_auth tinyauth:3000 {
+		uri /api/auth/caddy
+		copy_headers Remote-User Remote-Name Remote-Email Remote-Groups
+	}
+}
+
+# -- Auth --
+auth.{$DOMAIN} {
+	import internal
+	reverse_proxy tinyauth:3000
+}
+
+ldap.{$DOMAIN} {
+	import internal
+	import protected
+	reverse_proxy lldap:17170
+}
+
 # -- Media --
 plex.{$DOMAIN} {
 	import internal
@@ -13,36 +33,43 @@ plex.{$DOMAIN} {
 
 torrent.{$DOMAIN}, qbittorrent.{$DOMAIN} {
 	import internal
+	import protected
 	reverse_proxy gluetun:8080
 }
 
 usenet.{$DOMAIN}, sabnzbd.{$DOMAIN} {
 	import internal
+	import protected
 	reverse_proxy sabnzbd:8080
 }
 
 radarr.{$DOMAIN} {
 	import internal
+	import protected
 	reverse_proxy radarr:7878
 }
 
 sonarr.{$DOMAIN} {
 	import internal
+	import protected
 	reverse_proxy sonarr:8989
 }
 
 prowlarr.{$DOMAIN} {
 	import internal
+	import protected
 	reverse_proxy prowlarr:9696
 }
 
 grafana.{$DOMAIN} {
 	import internal
+	import protected
 	reverse_proxy grafana:3000
 }
 
 prometheus.{$DOMAIN} {
 	import internal
+	import protected
 	reverse_proxy prometheus:9090
 }
 

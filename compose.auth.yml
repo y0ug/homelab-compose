@@ -1,0 +1,41 @@
+services:
+  lldap:
+    image: lldap/lldap:stable
+    container_name: lldap
+    restart: unless-stopped
+    volumes:
+      - ${CONFIG_ROOT}/lldap:/data
+    networks:
+      - proxy
+    environment:
+      TZ: ${TZ}
+      LLDAP_JWT_SECRET: ${LLDAP_JWT_SECRET}
+      LLDAP_LDAP_USER_PASS: ${LLDAP_LDAP_USER_PASS}
+      LLDAP_LDAP_BASE_DN: dc=mazenet,dc=org
+      LLDAP_LDAP_USER_EMAIL: admin@mazenet.org
+
+  tinyauth:
+    image: ghcr.io/steveiliop56/tinyauth:v3
+    container_name: tinyauth
+    restart: unless-stopped
+    depends_on:
+      - lldap
+    volumes:
+      - ${CONFIG_ROOT}/tinyauth:/data
+    networks:
+      - proxy
+    environment:
+      TZ: ${TZ}
+      APP_URL: https://auth.${DOMAIN}
+      SECRET: ${TINYAUTH_SECRET}
+      COOKIE_DOMAIN: ${DOMAIN}
+      SESSION_EXPIRY: 86400
+      LDAP_ADDRESS: ldap://lldap:3890
+      LDAP_BIND_DN: uid=admin,ou=people,dc=mazenet,dc=org
+      LDAP_BIND_PASSWORD: ${LLDAP_LDAP_USER_PASS}
+      LDAP_BASE_DN: dc=mazenet,dc=org
+      LDAP_SEARCH_FILTER: (&(objectClass=person)(uid=%s))
+
+networks:
+  proxy:
+    external: true

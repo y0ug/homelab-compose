@@ -36,7 +36,7 @@ docker compose restart <service-name>
 
 Secrets live in Bitwarden Secrets Manager, not the host env file. The BWS access token and project ID are in `$HOME/.bws.env` (mode 600, outside the repo). `hosts/<hostname>.env` holds only non-secret host configuration (paths, domain, TZ, PUID, MQTT endpoint, etc.).
 
-BWS-managed keys currently seeded: `CF_API_TOKEN`, `CLOUDFLARE_TUNNEL_TOKEN`, `AUTHENTIK_SECRET_KEY`, `AUTHENTIK_POSTGRES_PASSWORD`, `AUTHENTIK_BOOTSTRAP_PASSWORD`, `GATUS_POSTGRES_PASSWORD`, `GATUS_TELEGRAM_TOKEN`, `GATUS_TELEGRAM_CHATID`, `MONGO_ROOT_PASSWORD`, `MONGO_UNIFI_PASSWORD`, `VPN_WIREGUARD_PRIVATE_KEY`, `VPN_WIREGUARD_PRESHARED_KEY`, `SAMBA_RICK_PASSWORD`, `SAMBA_RICK_RO_PASSWORD`, `MQTT_NOTIF_USERNAME`, `MQTT_NOTIF_PASSWORD`, `MQTT_NOTIF_APPRISE_URL`, `MOSQUITTO_SHELLY_PASSWORD`, `MOSQUITTO_PROM_PASSWORD`.
+BWS-managed keys currently seeded: `CF_API_TOKEN`, `CLOUDFLARE_TUNNEL_TOKEN`, `GATUS_POSTGRES_PASSWORD`, `GATUS_TELEGRAM_TOKEN`, `GATUS_TELEGRAM_CHATID`, `MONGO_ROOT_PASSWORD`, `MONGO_UNIFI_PASSWORD`, `VPN_WIREGUARD_PRIVATE_KEY`, `VPN_WIREGUARD_PRESHARED_KEY`, `SAMBA_RICK_PASSWORD`, `SAMBA_RICK_RO_PASSWORD`, `MQTT_NOTIF_USERNAME`, `MQTT_NOTIF_PASSWORD`, `MQTT_NOTIF_APPRISE_URL`, `MOSQUITTO_SHELLY_PASSWORD`, `MOSQUITTO_PROM_PASSWORD`, `LLDAP_JWT_SECRET`, `LLDAP_LDAP_USER_PASS`, `TINYAUTH_SECRET` (must be exactly 32 chars).
 
 Compose interpolates `${VAR}` at `up`/`create` time only, so secrets get baked into containers when they're created. Container restarts, Docker daemon restarts, and host reboots do NOT require BWS access — only `./dc up`, `./dc build`, and anything else that recreates a container does. That's why there's no systemd unit wiring BWS into boot.
 
@@ -54,6 +54,7 @@ Compose interpolates `${VAR}` at `up`/`create` time only, so secrets get baked i
 - `CACHE_ROOT` — download scratch space for qBittorrent and SABnzbd
 
 **Service groups:**
+- Auth: lldap (LDAP directory + admin UI) and tinyauth (forward-auth daemon for Caddy)
 - Media: Plex (with `/dev/dri` HW transcoding), Radarr, Sonarr
 - Indexers: Prowlarr, FlareSolverr
 - Downloads: qBittorrent (behind Gluetun/AirVPN WireGuard), SABnzbd
@@ -62,9 +63,11 @@ Compose interpolates `${VAR}` at `up`/`create` time only, so secrets get baked i
 - Monitoring: Prometheus, Grafana, Loki, Promtail, Telegraf, Mosquitto, syslog-ng, mktxp (Mikrotik exporter)
 - Notifications: `mqtt-notif` bridges an external MQTT topic to Apprise targets
 
+**Auth / SSO:** lldap is the source of truth for users (admin UI at `ldap.{$DOMAIN}`, LDAP on port 3890 inside the `proxy` network only). tinyauth talks LDAP to lldap and exposes a forward-auth endpoint that Caddy calls via the `(protected)` snippet in the `Caddyfile`. Protected sites: radarr, sonarr, prowlarr, qbittorrent, sabnzbd, grafana, prometheus, ldap. Plex and UniFi are intentionally **not** protected because their native/mobile clients can't follow forward-auth redirects. The `(protected)` snippet copies `Remote-User`/`Remote-Name`/`Remote-Email`/`Remote-Groups` headers downstream; only Grafana currently consumes them (via `auth.proxy` with whitelist `172.18.0.0/16`, anonymous disabled, auto-signup as Admin). All other protected apps still have their own login screens — forward-auth gates access but does not provide SSO into them. Session cookies are scoped to `${DOMAIN}` so a single tinyauth login covers every protected subdomain. tinyauth's `LDAP_SEARCH_FILTER` accepts exactly one `%s` placeholder (currently `(&(objectClass=person)(uid=%s))`) — adding more `%s` will break filter compilation.
+
 **UniFi MongoDB init:** `unifi-init-mongo.sh` is bind-mounted as an init script and creates the `unifi` user with `dbOwner` on `unifi`, `unifi_stat`, and `unifi_audit` databases.
 
-**Monitoring wiring:** Grafana is configured via provisioning files under `monitoring/grafana/provisioning/` — datasources and dashboards are loaded on startup, so dashboards added to `monitoring/grafana/provisioning/dashboards/**/*.json` appear automatically after a Grafana restart. Grafana uses anonymous-admin auth (login form disabled) and is intended to sit behind Caddy. Prometheus scrape config lives in `monitoring/prometheus/prometheus.yml`; syslog-ng listens on host 514/udp and 601/tcp and forwards to Promtail → Loki. Telegraf subscribes to the local `mosquitto` broker to ingest Shelly/MQTT telemetry and also bridges notifications to the external MQTT server referenced by `MQTT_NOTIF_*`.
+**Monitoring wiring:** Grafana is configured via provisioning files under `monitoring/grafana/provisioning/` — datasources and dashboards are loaded on startup, so dashboards added to `monitoring/grafana/provisioning/dashboards/**/*.json` appear automatically after a Grafana restart. Grafana sits behind Caddy + tinyauth and consumes the `Remote-User` header via `auth.proxy`, auto-signing up new lldap users as Admin (anonymous and basic auth both disabled). Prometheus scrape config lives in `monitoring/prometheus/prometheus.yml`; syslog-ng listens on host 514/udp and 601/tcp and forwards to Promtail → Loki. Telegraf subscribes to the local `mosquitto` broker to ingest Shelly/MQTT telemetry and also bridges notifications to the external MQTT server referenced by `MQTT_NOTIF_*`.
 
 **Samba snapshots:** `btrfs-snapshot.sh` is a host-side cron script (not a container) that takes hourly read-only btrfs snapshots of `/mnt/data/rick` and `/mnt/data/labvz` into `.snapshots/@GMT-*`, keeping 168 (7 days hourly). Samba's `vfs_objects = shadow_copy2` surfaces these as Windows "Previous Versions". The naming format is load-bearing — do not rename without also updating `shadow:` options in `compose.storage.yml`.
 
@@ -72,6 +75,7 @@ Compose interpolates `${VAR}` at `up`/`create` time only, so secrets get baked i
 
 - `docker-compose.yml` — root entry point, defines shared networks and `include:`s the group files
 - `compose.infra.yml` — Caddy, Cloudflare Tunnel
+- `compose.auth.yml` — lldap (LDAP directory) and tinyauth (forward-auth for Caddy)
 - `compose.media.yml` — Plex, Radarr, Sonarr
 - `compose.downloads.yml` — Gluetun, qBittorrent, SABnzbd, Prowlarr, FlareSolverr
 - `compose.network.yml` — UniFi Controller, MongoDB

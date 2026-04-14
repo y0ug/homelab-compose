@@ -35,10 +35,16 @@ services:
     environment:
       TZ: ${TZ}
       GF_SERVER_ROOT_URL: https://grafana.${DOMAIN}
-      GF_AUTH_ANONYMOUS_ENABLED: "true"
-      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_AUTH_BASIC_ENABLED: "false"
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_AUTH_PROXY_ENABLED: "true"
+      GF_AUTH_PROXY_HEADER_NAME: Remote-User
+      GF_AUTH_PROXY_HEADER_PROPERTY: username
+      GF_AUTH_PROXY_AUTO_SIGN_UP: "true"
+      GF_AUTH_PROXY_HEADERS: "Email:Remote-Email Name:Remote-Name Groups:Remote-Groups"
+      GF_AUTH_PROXY_WHITELIST: 172.18.0.0/16
+      GF_USERS_AUTO_ASSIGN_ORG_ROLE: Admin
       GF_USERS_DEFAULT_THEME: light
     volumes:
       - ${CONFIG_ROOT}/grafana:/var/lib/grafana

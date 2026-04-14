@@ -61,5 +61,26 @@ Always use `./dc` for anything that creates or recreates containers — raw
 restarts, and reboots don't need BWS because env is baked into containers
 at create time.
 
+## Auth (lldap + tinyauth)
+
+Most web UIs (Radarr, Sonarr, Prowlarr, qBittorrent, SABnzbd, Grafana,
+Prometheus, lldap admin) sit behind a tinyauth forward-auth layer in
+Caddy, backed by an lldap user directory. Plex and UniFi are
+intentionally excluded so their native/mobile clients keep working.
+
+| Task                  | How                                                  |
+| --------------------- | ---------------------------------------------------- |
+| Manage users / groups | `https://ldap.{DOMAIN}` (gated by tinyauth)          |
+| SSO login page        | `https://auth.{DOMAIN}`                              |
+| Reset lldap admin pwd | `docker exec -it lldap lldap_set_password ...`       |
+
+One tinyauth login covers every protected subdomain (cookie scoped to
+`${DOMAIN}`). Grafana auto-provisions new lldap users as Admin via the
+`Remote-User` header; the other apps still have their own internal login
+screens — tinyauth gates access but doesn't propagate identity into them.
+
+`TINYAUTH_SECRET` in BWS **must** be exactly 32 characters, and
+`LDAP_SEARCH_FILTER` accepts exactly one `%s` placeholder.
+
 See `CLAUDE.md` for architecture, networking, and the full list of
 BWS-managed secret keys.

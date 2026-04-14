@@ -16,6 +16,19 @@
 # -- Auth --
 auth.{$DOMAIN} {
 	import internal
+
+	@login {
+		method POST
+		path /api/login
+	}
+	rate_limit @login {
+		zone login_ip {
+			key {client_ip}
+			events 5
+			window 1m
+		}
+	}
+
 	reverse_proxy tinyauth:3000
 }
 

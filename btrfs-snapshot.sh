@@ -1,5 +1,7 @@
 #!/bin/bash
-# Hourly btrfs snapshots for Samba shadow_copy2 (Windows "Previous Versions")
+# Hourly btrfs snapshots:
+#  - /mnt/data/rick + /mnt/data/labvz: surfaced via Samba shadow_copy2
+#  - /mnt/data/configs: disaster recovery for service state (lldap, etc.)
 # Snapshot naming: @GMT-YYYY.MM.DD-HH.MM.SS (shadow_copy2 default format)
 # Retention: keep last 168 snapshots (7 days of hourly)
 
@@ -12,6 +14,7 @@ snapshot() {
   local snapdir="$src/.snapshots"
   local name="@GMT-$(date -u +'%Y.%m.%d-%H.%M.%S')"
 
+  mkdir -p "$snapdir"
   btrfs subvolume snapshot -r "$src" "$snapdir/$name"
 
   # Prune old snapshots beyond retention
@@ -24,3 +27,4 @@ snapshot() {
 
 snapshot /mnt/data/rick
 snapshot /mnt/data/labvz
+snapshot /mnt/data/configs

@@ -79,8 +79,7 @@ One tinyauth login covers every protected subdomain (cookie scoped to
 `Remote-User` header; the other apps still have their own internal login
 screens — tinyauth gates access but doesn't propagate identity into them.
 
-`TINYAUTH_SECRET` in BWS **must** be exactly 32 characters, and
-`LDAP_SEARCH_FILTER` accepts exactly one `%s` placeholder.
+`TINYAUTH_LDAP_SEARCHFILTER` accepts exactly one `%s` placeholder.
 
 See `CLAUDE.md` for architecture, networking, and the full list of
 BWS-managed secret keys.

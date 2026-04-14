@@ -15,7 +15,7 @@ services:
       LLDAP_LDAP_USER_EMAIL: admin@mazenet.org
 
   tinyauth:
-    image: ghcr.io/steveiliop56/tinyauth:v3
+    image: ghcr.io/steveiliop56/tinyauth:v5
     container_name: tinyauth
     restart: unless-stopped
     depends_on:
@@ -26,15 +26,36 @@ services:
       - proxy
     environment:
       TZ: ${TZ}
-      APP_URL: https://auth.${DOMAIN}
-      SECRET: ${TINYAUTH_SECRET}
-      COOKIE_DOMAIN: ${DOMAIN}
-      SESSION_EXPIRY: 86400
-      LDAP_ADDRESS: ldap://lldap:3890
-      LDAP_BIND_DN: uid=admin,ou=people,dc=mazenet,dc=org
-      LDAP_BIND_PASSWORD: ${LLDAP_LDAP_USER_PASS}
-      LDAP_BASE_DN: dc=mazenet,dc=org
-      LDAP_SEARCH_FILTER: (&(objectClass=person)(uid=%s))
+      TINYAUTH_APPURL: https://auth.${DOMAIN}
+      TINYAUTH_DATABASE_PATH: /data/tinyauth.db
+      TINYAUTH_AUTH_SESSIONEXPIRY: 86400
+      TINYAUTH_AUTH_TRUSTEDPROXIES: 172.18.0.0/16
+      TINYAUTH_LDAP_ADDRESS: ldap://lldap:3890
+      TINYAUTH_LDAP_BINDDN: uid=admin,ou=people,dc=mazenet,dc=org
+      TINYAUTH_LDAP_BINDPASSWORD: ${LLDAP_LDAP_USER_PASS}
+      TINYAUTH_LDAP_BASEDN: dc=mazenet,dc=org
+      TINYAUTH_LDAP_SEARCHFILTER: (&(objectClass=person)(uid=%s))
+
+      TINYAUTH_APPS_RADARR_CONFIG_DOMAIN: radarr.${DOMAIN}
+      TINYAUTH_APPS_RADARR_LDAP_GROUPS: media
+      TINYAUTH_APPS_SONARR_CONFIG_DOMAIN: sonarr.${DOMAIN}
+      TINYAUTH_APPS_SONARR_LDAP_GROUPS: media
+      TINYAUTH_APPS_PROWLARR_CONFIG_DOMAIN: prowlarr.${DOMAIN}
+      TINYAUTH_APPS_PROWLARR_LDAP_GROUPS: media
+      TINYAUTH_APPS_QBITTORRENT_CONFIG_DOMAIN: qbittorrent.${DOMAIN}
+      TINYAUTH_APPS_QBITTORRENT_LDAP_GROUPS: media
+      TINYAUTH_APPS_TORRENT_CONFIG_DOMAIN: torrent.${DOMAIN}
+      TINYAUTH_APPS_TORRENT_LDAP_GROUPS: media
+      TINYAUTH_APPS_SABNZBD_CONFIG_DOMAIN: sabnzbd.${DOMAIN}
+      TINYAUTH_APPS_SABNZBD_LDAP_GROUPS: media
+      TINYAUTH_APPS_USENET_CONFIG_DOMAIN: usenet.${DOMAIN}
+      TINYAUTH_APPS_USENET_LDAP_GROUPS: media
+      TINYAUTH_APPS_GRAFANA_CONFIG_DOMAIN: grafana.${DOMAIN}
+      TINYAUTH_APPS_GRAFANA_LDAP_GROUPS: monitoring
+      TINYAUTH_APPS_PROMETHEUS_CONFIG_DOMAIN: prometheus.${DOMAIN}
+      TINYAUTH_APPS_PROMETHEUS_LDAP_GROUPS: monitoring
+      TINYAUTH_APPS_LDAP_CONFIG_DOMAIN: ldap.${DOMAIN}
+      TINYAUTH_APPS_LDAP_LDAP_GROUPS: lldap_admin
 
 networks:
   proxy:

@@ -100,6 +100,31 @@ services:
     networks:
       - monitoring
 
+  unpoller:
+    image: ghcr.io/unpoller/unpoller:latest
+    container_name: unpoller
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ}
+      UP_POLLER_DEBUG: "false"
+      UP_INFLUXDB_DISABLE: "true"
+      UP_LOKI_DISABLE: "true"
+      UP_PROMETHEUS_DISABLE: "false"
+      UP_PROMETHEUS_HTTP_LISTEN: "0.0.0.0:9130"
+      UP_UNIFI_DEFAULT_URL: "https://unifi-controller:8443"
+      UP_UNIFI_DEFAULT_USER: ${UNIFI_POLLER_USER}
+      UP_UNIFI_DEFAULT_PASS: ${UNIFI_POLLER_PASSWORD}
+      UP_UNIFI_DEFAULT_VERIFY_SSL: "false"
+      UP_UNIFI_DEFAULT_SAVE_SITES: "true"
+      UP_UNIFI_DEFAULT_SAVE_DPI: "false"
+      UP_UNIFI_DEFAULT_SAVE_IDS: "false"
+      UP_UNIFI_DEFAULT_SAVE_EVENTS: "false"
+      UP_UNIFI_DEFAULT_SAVE_ALARMS: "false"
+      UP_UNIFI_DEFAULT_SAVE_ANOMALIES: "false"
+    networks:
+      - monitoring
+      - proxy
+
   syslog-ng:
     image: balabit/syslog-ng:latest
     container_name: syslog-ng

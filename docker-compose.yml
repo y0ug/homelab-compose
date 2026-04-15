@@ -12,3 +12,4 @@ include:
   - compose.storage.yml
   - compose.notifications.yml
   - compose.monitoring.yml
+  - compose.power.yml

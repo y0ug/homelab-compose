@@ -45,3 +45,15 @@ scrape_configs:
   - job_name: 'unpoller'
     static_configs:
       - targets: ['unpoller:9130']
+
+  - job_name: 'nut-exporter'
+    metrics_path: /nut
+    static_configs:
+      - targets: ['nut-upsd:3493']
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: nut-exporter:9995

@@ -36,7 +36,7 @@ docker compose restart <service-name>
 
 Secrets live in Bitwarden Secrets Manager, not the host env file. The BWS access token and project ID are in `$HOME/.bws.env` (mode 600, outside the repo). `hosts/<hostname>.env` holds only non-secret host configuration (paths, domain, TZ, PUID, MQTT endpoint, etc.).
 
-BWS-managed keys currently seeded: `CF_API_TOKEN`, `CLOUDFLARE_TUNNEL_TOKEN`, `GATUS_POSTGRES_PASSWORD`, `GATUS_TELEGRAM_TOKEN`, `GATUS_TELEGRAM_CHATID`, `MONGO_ROOT_PASSWORD`, `MONGO_UNIFI_PASSWORD`, `VPN_WIREGUARD_PRIVATE_KEY`, `VPN_WIREGUARD_PRESHARED_KEY`, `SAMBA_RICK_PASSWORD`, `SAMBA_RICK_RO_PASSWORD`, `MQTT_NOTIF_USERNAME`, `MQTT_NOTIF_PASSWORD`, `MQTT_NOTIF_APPRISE_URL`, `MOSQUITTO_SHELLY_PASSWORD`, `MOSQUITTO_PROM_PASSWORD`, `LLDAP_JWT_SECRET`, `LLDAP_LDAP_USER_PASS`.
+BWS-managed keys currently seeded: `CF_API_TOKEN`, `CLOUDFLARE_TUNNEL_TOKEN`, `GATUS_POSTGRES_PASSWORD`, `GATUS_TELEGRAM_TOKEN`, `GATUS_TELEGRAM_CHATID`, `MONGO_ROOT_PASSWORD`, `MONGO_UNIFI_PASSWORD`, `VPN_WIREGUARD_PRIVATE_KEY`, `VPN_WIREGUARD_PRESHARED_KEY`, `SAMBA_RICK_PASSWORD`, `SAMBA_RICK_RO_PASSWORD`, `MQTT_NOTIF_USERNAME`, `MQTT_NOTIF_PASSWORD`, `MQTT_NOTIF_APPRISE_URL`, `MOSQUITTO_SHELLY_PASSWORD`, `MOSQUITTO_PROM_PASSWORD`, `NUT_API_PASSWORD`, `RAUTHY_ENC_KEYS`, `RAUTHY_ENC_KEY_ACTIVE`, `RAUTHY_BOOTSTRAP_ADMIN_PASSWORD`, `RAUTHY_SMTP_USER`, `RAUTHY_SMTP_PASSWORD`, `GRAFANA_OIDC_CLIENT_SECRET`.
 
 Compose interpolates `${VAR}` at `up`/`create` time only, so secrets get baked into containers when they're created. Container restarts, Docker daemon restarts, and host reboots do NOT require BWS access — only `./dc up`, `./dc build`, and anything else that recreates a container does. That's why there's no systemd unit wiring BWS into boot.
 
@@ -54,20 +54,37 @@ Compose interpolates `${VAR}` at `up`/`create` time only, so secrets get baked i
 - `CACHE_ROOT` — download scratch space for qBittorrent and SABnzbd
 
 **Service groups:**
-- Auth: lldap (LDAP directory + admin UI) and tinyauth (forward-auth daemon for Caddy)
+- Auth: Rauthy (OIDC provider + forward-auth gateway, all-in-one)
 - Media: Plex (with `/dev/dri` HW transcoding), Radarr, Sonarr
 - Indexers: Prowlarr, FlareSolverr
 - Downloads: qBittorrent (behind Gluetun/AirVPN WireGuard), SABnzbd
 - Network: UniFi Controller + MongoDB 7
 - Storage: Samba (servercontainers/samba) exposing `/mnt/data/rick` and `/mnt/data/labvz` with btrfs shadow copies
 - Monitoring: Prometheus, Grafana, Loki, Promtail, Telegraf, Mosquitto, syslog-ng, mktxp (Mikrotik exporter)
+- Power: `nut-upsd` (NUT server talking to the USB-attached APC UPS via `usbhid-ups`) + `nut-exporter` (Prometheus exporter on port 9199, scraped at `/ups_metrics?ups=hmsrv01-ups`). USB is passed via `devices: /dev/bus/usb:/dev/bus/usb` + `cap_add: SYS_RAWIO` so device-number changes on replug don't break the container.
 - Notifications: `mqtt-notif` bridges an external MQTT topic to Apprise targets
 
-**Auth / SSO:** lldap is the source of truth for users (admin UI at `ldap.{$DOMAIN}`, LDAP on port 3890 inside the `proxy` network only). tinyauth (v5) talks LDAP to lldap and exposes a forward-auth endpoint that Caddy calls via the `(protected)` snippet in the `Caddyfile`. Protected sites: radarr, sonarr, prowlarr, qbittorrent (both `torrent.` and `qbittorrent.` aliases), sabnzbd (both `sabnzbd.` and `usenet.` aliases), grafana, prometheus, ldap. Plex and UniFi are intentionally **not** protected because their native/mobile clients can't follow forward-auth redirects. Per-app group enforcement is configured via `TINYAUTH_APPS_<NAME>_CONFIG_DOMAIN` + `TINYAUTH_APPS_<NAME>_LDAP_GROUPS` blocks in `compose.auth.yml` — currently `media` group → all *arr/download apps, `monitoring` group → grafana/prometheus, `lldap_admin` group → lldap UI. Each Caddyfile alias needs its own tinyauth app block since `CONFIG_DOMAIN` is a single hostname. The `(protected)` snippet copies `Remote-User`/`Remote-Name`/`Remote-Email`/`Remote-Groups` headers downstream; only Grafana currently consumes them (via `auth.proxy` with whitelist `172.18.0.0/16`, anonymous disabled, auto-signup as Admin). All other protected apps still have their own login screens — forward-auth gates access but does not provide SSO into them. Session cookies are auto-scoped from `TINYAUTH_APPURL` so a single tinyauth login covers every protected subdomain. tinyauth's cookie/JWT secret is auto-generated and stored in `${CONFIG_ROOT}/tinyauth/tinyauth.db` — there is no longer a `TINYAUTH_SECRET` env var. `TINYAUTH_LDAP_SEARCHFILTER` accepts exactly one `%s` placeholder (currently `(&(objectClass=person)(uid=%s))`); adding more `%s` will break filter compilation. The Caddyfile also rate-limits `POST /api/login` on `auth.{$DOMAIN}` to 5 requests/minute/IP via the `mholt/caddy-ratelimit` xcaddy module (built into `Dockerfile.caddy`).
+**Auth / SSO:** Rauthy (single container, SQLite via Hiqlite, `ghcr.io/sebadob/rauthy`) is the source of truth for users, groups, and OIDC clients. Login page and admin UI live at `auth.{$DOMAIN}`. Two auth modes are used:
+
+1. **Forward-auth** for apps that don't speak OIDC natively — Radarr, Sonarr, Prowlarr, qBittorrent (both `qbittorrent.` and `torrent.` aliases, backed by separate Rauthy clients), SABnzbd (both `sabnzbd.` and `usenet.` aliases, separate clients), Prometheus. Caddy's `(rauthy-forward-auth)` snippet takes two args — the OIDC client ID and the upstream `host:port` — and wires both the forward-auth check AND the per-subdomain `/auth/v1/clients/*` callback handle that Rauthy's cookie model requires. Per-client `restrict_group_prefix` on each Rauthy client rejects users whose groups don't match at the auth layer (not just at the app layer).
+2. **Native OIDC** for Grafana — `GF_AUTH_GENERIC_OAUTH_*` pointing at Rauthy. Grafana receives the `groups` claim and uses `ROLE_ATTRIBUTE_PATH` to map `monitoring-admin` → Admin, everyone else → Viewer. PKCE (`USE_PKCE=true`) and `client_secret_post` auth are mandatory. Grafana's OIDC client_secret **must be exactly 64 characters** — Rauthy enforces equality, not a minimum.
+
+Plex and UniFi are intentionally **not** protected because their native/mobile clients can't follow forward-auth redirects. Samba is also unaltered — NTLM hashes make OIDC/LDAP unification impractical.
+
+Groups (declarative, bootstrapped from `${CONFIG_ROOT}/rauthy/bootstrap/groups.json`): `media`, `monitoring` (viewer), `monitoring-admin` (admin). Clients in `${CONFIG_ROOT}/rauthy/bootstrap/clients.json`, users in `${CONFIG_ROOT}/rauthy/bootstrap/users.json`. Rauthy only loads the bootstrap dir when its SQLite DB is empty — to apply changes, wipe `${CONFIG_ROOT}/rauthy/data/` and recreate the container. The bootstrap dir is outside the git repo because it contains cleartext secrets (rick's password, the Grafana client secret); secrets are duplicated in BWS.
+
+Rauthy hard requirements to remember:
+- Forward-auth clients must NOT have PKCE enabled. Setting `secret: null` on a client auto-forces `challenge = "S256"` which blocks forward-auth; every forward-auth client therefore has a placeholder secret even though forward-auth never uses it.
+- Each OIDC client's first `redirect_uri` must match the `X-Forwarded-Host` of incoming requests. Hostname aliases (torrent/qbittorrent, usenet/sabnzbd) therefore need **separate clients** with single-hostname redirect_uris, not one client with multiple aliases.
+- `webauthn.rp_origin` in `rauthy-config.toml` must include an explicit port (e.g. `:443`), otherwise Rauthy panics at boot.
+- Client secrets must be exactly 64 characters. Use `openssl rand -hex 32`.
+- The Rauthy container runs as UID 10001; `${CONFIG_ROOT}/rauthy/{data,bootstrap}` must be chowned to match.
+
+`rauthy-config.toml` in the repo holds non-secret defaults ([server], [webauthn], [cluster] single-node placeholders). Secrets come from BWS via the env-var overrides documented in the Rauthy reference config. The Caddyfile also rate-limits `POST /auth/v1/oidc/authorize` and password-reset endpoints on `auth.{$DOMAIN}` to 5 req/min/IP via the `mholt/caddy-ratelimit` xcaddy module. Samba and Plex keep their own credentials.
 
 **UniFi MongoDB init:** `unifi-init-mongo.sh` is bind-mounted as an init script and creates the `unifi` user with `dbOwner` on `unifi`, `unifi_stat`, and `unifi_audit` databases.
 
-**Monitoring wiring:** Grafana is configured via provisioning files under `monitoring/grafana/provisioning/` — datasources and dashboards are loaded on startup, so dashboards added to `monitoring/grafana/provisioning/dashboards/**/*.json` appear automatically after a Grafana restart. Grafana sits behind Caddy + tinyauth and consumes the `Remote-User` header via `auth.proxy`, auto-signing up new lldap users as Admin (anonymous and basic auth both disabled). Prometheus scrape config lives in `monitoring/prometheus/prometheus.yml`; syslog-ng listens on host 514/udp and 601/tcp and forwards to Promtail → Loki. Telegraf subscribes to the local `mosquitto` broker to ingest Shelly/MQTT telemetry and also bridges notifications to the external MQTT server referenced by `MQTT_NOTIF_*`.
+**Monitoring wiring:** Grafana is configured via provisioning files under `monitoring/grafana/provisioning/` — datasources and dashboards are loaded on startup, so dashboards added to `monitoring/grafana/provisioning/dashboards/**/*.json` appear automatically after a Grafana restart. Grafana uses **native OIDC against Rauthy** (`GF_AUTH_GENERIC_OAUTH_*`, PKCE + `client_secret_post` mandatory) with role mapping from the `groups` claim: `monitoring-admin` → Admin, everything else → Viewer. Anonymous and basic auth are disabled. Prometheus scrape config lives in `monitoring/prometheus/prometheus.yml`; syslog-ng listens on host 514/udp and 601/tcp and forwards to Promtail → Loki. Telegraf subscribes to the local `mosquitto` broker to ingest Shelly/MQTT telemetry and also bridges notifications to the external MQTT server referenced by `MQTT_NOTIF_*`.
 
 **Btrfs snapshots:** `btrfs-snapshot.sh` is a host-side root cron script (`0 * * * *`) that takes hourly read-only btrfs snapshots of `/mnt/data/rick`, `/mnt/data/labvz` and `/mnt/data/configs` into each subvolume's `.snapshots/@GMT-*`, keeping 168 (7 days hourly). The Samba shares (`rick`, `labvz`) surface their snapshots as Windows "Previous Versions" via `vfs_objects = shadow_copy2`; the `configs` snapshot is purely for disaster recovery (lldap `users.db`, *arr config dirs, Grafana DB, etc. — losing this dir means losing every service's state). The `@GMT-` naming format is load-bearing for the Samba shares — do not rename without also updating `shadow:` options in `compose.storage.yml`. To restore from a snapshot: `sudo cp -a /mnt/data/configs/.snapshots/@GMT-<ts>/<service>/ /mnt/data/configs/<service>/` while the affected container is stopped, then start it again.
 
@@ -75,12 +92,14 @@ Compose interpolates `${VAR}` at `up`/`create` time only, so secrets get baked i
 
 - `docker-compose.yml` — root entry point, defines shared networks and `include:`s the group files
 - `compose.infra.yml` — Caddy, Cloudflare Tunnel
-- `compose.auth.yml` — lldap (LDAP directory) and tinyauth (forward-auth for Caddy)
+- `compose.auth.yml` — Rauthy (OIDC provider + forward-auth gateway)
+- `rauthy-config.toml` — non-secret Rauthy defaults; secrets injected via env vars from BWS
 - `compose.media.yml` — Plex, Radarr, Sonarr
 - `compose.downloads.yml` — Gluetun, qBittorrent, SABnzbd, Prowlarr, FlareSolverr
 - `compose.network.yml` — UniFi Controller, MongoDB
 - `compose.storage.yml` — Samba (host networking, btrfs shadow copies)
 - `compose.monitoring.yml` — Prometheus, Grafana, Loki, Promtail, Telegraf, Mosquitto, syslog-ng, mktxp
+- `compose.power.yml` — NUT server (`nut-upsd`) + Prometheus exporter (`nut-exporter`) for the USB APC UPS
 - `compose.notifications.yml` — mqtt-notif (MQTT → Apprise bridge)
 - `Caddyfile` — reverse proxy routes
 - `Dockerfile.caddy` — custom Caddy build with Cloudflare DNS module

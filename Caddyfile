@@ -5,49 +5,29 @@
 	}
 }
 
-# Forward-auth snippet — gates a site behind tinyauth/lldap
-(protected) {
-	forward_auth tinyauth:3000 {
-		uri /api/auth/caddy
-		copy_headers Remote-User Remote-Name Remote-Email Remote-Groups
+# Forward-auth snippet — gates a site behind Rauthy. Takes two args:
+#   {args[0]} = Rauthy OIDC client_id (must match compose bootstrap)
+#   {args[1]} = upstream host:port to proxy to when authorized
+(rauthy-forward-auth) {
+	handle /auth/v1/clients/* {
+		reverse_proxy rauthy:8080 {
+			header_up X-Forwarded-Method {method}
+			header_up X-Forwarded-Uri {uri}
+		}
+	}
+	handle {
+		forward_auth rauthy:8080 {
+			uri /auth/v1/clients/{args[0]}/forward_auth?redirect_state=302
+			copy_headers x-forwarded-user x-forwarded-user-groups x-forwarded-user-email
+		}
+		reverse_proxy {args[1]}
 	}
 }
 
 # -- Auth --
 auth.{$DOMAIN} {
 	import internal
-
-	@login {
-		method POST
-		path /api/login
-	}
-	rate_limit @login {
-		zone login_ip {
-			key {client_ip}
-			events 5
-			window 1m
-		}
-	}
-
-	reverse_proxy tinyauth:3000
-}
-
-ldap.{$DOMAIN} {
-	import internal
-
-	@ldap_login {
-		method POST
-		path /auth/*
-	}
-	rate_limit @ldap_login {
-		zone ldap_login_ip {
-			key {client_ip}
-			events 5
-			window 1m
-		}
-	}
-
-	reverse_proxy lldap:17170
+	reverse_proxy rauthy:8080
 }
 
 # -- Media --
@@ -56,46 +36,49 @@ plex.{$DOMAIN} {
 	reverse_proxy plex:32400
 }
 
-torrent.{$DOMAIN}, qbittorrent.{$DOMAIN} {
+qbittorrent.{$DOMAIN} {
 	import internal
-	import protected
-	reverse_proxy gluetun:8080
+	import rauthy-forward-auth qbittorrent gluetun:8080
 }
 
-usenet.{$DOMAIN}, sabnzbd.{$DOMAIN} {
+torrent.{$DOMAIN} {
 	import internal
-	import protected
-	reverse_proxy sabnzbd:8080
+	import rauthy-forward-auth torrent gluetun:8080
+}
+
+sabnzbd.{$DOMAIN} {
+	import internal
+	import rauthy-forward-auth sabnzbd sabnzbd:8080
+}
+
+usenet.{$DOMAIN} {
+	import internal
+	import rauthy-forward-auth usenet sabnzbd:8080
 }
 
 radarr.{$DOMAIN} {
 	import internal
-	import protected
-	reverse_proxy radarr:7878
+	import rauthy-forward-auth radarr radarr:7878
 }
 
 sonarr.{$DOMAIN} {
 	import internal
-	import protected
-	reverse_proxy sonarr:8989
+	import rauthy-forward-auth sonarr sonarr:8989
 }
 
 prowlarr.{$DOMAIN} {
 	import internal
-	import protected
-	reverse_proxy prowlarr:9696
+	import rauthy-forward-auth prowlarr prowlarr:9696
 }
 
 grafana.{$DOMAIN} {
 	import internal
-	import protected
 	reverse_proxy grafana:3000
 }
 
 prometheus.{$DOMAIN} {
 	import internal
-	import protected
-	reverse_proxy prometheus:9090
+	import rauthy-forward-auth prometheus prometheus:9090
 }
 
 unifi.{$DOMAIN} {

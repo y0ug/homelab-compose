@@ -34,7 +34,19 @@ auth.{$DOMAIN} {
 
 ldap.{$DOMAIN} {
 	import internal
-	import protected
+
+	@ldap_login {
+		method POST
+		path /auth/*
+	}
+	rate_limit @ldap_login {
+		zone ldap_login_ip {
+			key {client_ip}
+			events 5
+			window 1m
+		}
+	}
+
 	reverse_proxy lldap:17170
 }
 

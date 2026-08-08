@@ -25,6 +25,17 @@
 }
 
 # -- Auth --
+# Public canonical hostname. Rauthy's PUB_URL is auth.{$EXTERNAL_DOMAIN}; this vhost
+# lets LAN clients reach Rauthy directly (split-horizon) so internal SSO survives a
+# Cloudflare tunnel outage. Externally the same hostname arrives via the tunnel
+# (cloudflared -> rauthy:8080). Must NOT sit behind forward-auth — it IS the IdP.
+auth.{$EXTERNAL_DOMAIN} {
+	import internal
+	reverse_proxy rauthy:8080
+}
+
+# Internal-only alias kept as a fallback entrypoint; Rauthy 302s to the canonical
+# auth.{$EXTERNAL_DOMAIN} for anything that builds URLs from PUB_URL.
 auth.{$DOMAIN} {
 	import internal
 	reverse_proxy rauthy:8080

@@ -46,9 +46,9 @@ services:
       GF_AUTH_GENERIC_OAUTH_USE_PKCE: "true"
       GF_AUTH_GENERIC_OAUTH_CLIENT_AUTHENTICATION: client_secret_post
       GF_AUTH_GENERIC_OAUTH_SCOPES: "openid profile email groups"
-      GF_AUTH_GENERIC_OAUTH_AUTH_URL: https://auth.${DOMAIN}/auth/v1/oidc/authorize
-      GF_AUTH_GENERIC_OAUTH_TOKEN_URL: https://auth.${DOMAIN}/auth/v1/oidc/token
-      GF_AUTH_GENERIC_OAUTH_API_URL: https://auth.${DOMAIN}/auth/v1/oidc/userinfo
+      GF_AUTH_GENERIC_OAUTH_AUTH_URL: https://auth.${EXTERNAL_DOMAIN}/auth/v1/oidc/authorize
+      GF_AUTH_GENERIC_OAUTH_TOKEN_URL: https://auth.${EXTERNAL_DOMAIN}/auth/v1/oidc/token
+      GF_AUTH_GENERIC_OAUTH_API_URL: https://auth.${EXTERNAL_DOMAIN}/auth/v1/oidc/userinfo
       GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH: "contains(groups[*], 'monitoring-admin') && 'Admin' || 'Viewer'"
       GF_AUTH_OAUTH_ALLOW_INSECURE_EMAIL_LOOKUP: "true"
       GF_USERS_DEFAULT_THEME: light

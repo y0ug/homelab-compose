@@ -39,3 +39,6 @@ Thumbs.db
 *~
 .idea/
 .vscode/
+
+# Cloudflare root API token (secret) — never commit
+cf-root.env

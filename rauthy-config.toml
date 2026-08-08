@@ -26,12 +26,12 @@ keys = ["placeholder/UGxhY2Vob2xkZXJLZXlOb3RVc2VkRU5WVmFyT3ZlcnJpZGUA"]
 key_active = "placeholder"
 
 [server]
-pub_url = "auth.int.mazenet.org"
+pub_url = "auth.mazenet.org"
 scheme = "http"
 proxy_mode = true
 trusted_proxies = ["172.18.0.0/16"]
 
 [webauthn]
-rp_id = "auth.int.mazenet.org"
-rp_origin = "https://auth.int.mazenet.org:443"
+rp_id = "auth.mazenet.org"
+rp_origin = "https://auth.mazenet.org:443"
 rp_name = "Rauthy Homelab"

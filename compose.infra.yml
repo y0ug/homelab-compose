@@ -15,10 +15,17 @@ services:
       - ${CONFIG_ROOT}/caddy/data:/data
       - ${CONFIG_ROOT}/caddy/config:/config
     networks:
-      - proxy
+      proxy:
+        # Split-horizon: containers on `proxy` resolve the public auth hostname to
+        # Caddy (which serves it with a valid cert and proxies rauthy:8080), so
+        # server-to-server OIDC backchannels (e.g. Grafana) never egress through
+        # Cloudflare. Browsers still reach it publicly via the tunnel.
+        aliases:
+          - auth.${EXTERNAL_DOMAIN}
     environment:
       TZ: ${TZ}
       DOMAIN: ${DOMAIN}
+      EXTERNAL_DOMAIN: ${EXTERNAL_DOMAIN}
       CF_API_TOKEN: ${CF_API_TOKEN}
 
   cloudflared:

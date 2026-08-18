@@ -1,0 +1,36 @@
+services:
+  zigbee2mqtt:
+    image: koenkk/zigbee2mqtt:latest
+    container_name: zigbee2mqtt
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    volumes:
+      - ${CONFIG_ROOT}/zigbee2mqtt/data:/app/data
+    extra_hosts:
+      # Docker bridge networks have no mDNS resolver, so pin the AVATTO
+      # coordinator's LAN IP. Update if it ever changes.
+      - "avatto-gw90-ti.local:10.83.20.109"
+    environment:
+      TZ: ${TZ}
+      # Coordinator: AVATTO GW90-Ti exposed over TCP on the LAN
+      ZIGBEE2MQTT_CONFIG_SERIAL_PORT: tcp://avatto-gw90-ti.local:6638
+      ZIGBEE2MQTT_CONFIG_SERIAL_ADAPTER: zstack
+      ZIGBEE2MQTT_CONFIG_SERIAL_BAUDRATE: "115200"
+      ZIGBEE2MQTT_CONFIG_SERIAL_DISABLE_LED: "false"
+      ZIGBEE2MQTT_CONFIG_ADVANCED_TRANSMIT_POWER: "20"
+      # Local mosquitto on the monitoring network
+      ZIGBEE2MQTT_CONFIG_MQTT_BASE_TOPIC: zigbee2mqtt
+      ZIGBEE2MQTT_CONFIG_MQTT_SERVER: mqtt://mosquitto:1883
+      ZIGBEE2MQTT_CONFIG_MQTT_USER: z2m
+      ZIGBEE2MQTT_CONFIG_MQTT_PASSWORD: ${MOSQUITTO_Z2M_PASSWORD}
+      # Home Assistant MQTT discovery (pre-wired for the upcoming HA service)
+      ZIGBEE2MQTT_CONFIG_HOMEASSISTANT_ENABLED: "true"
+      # Frontend: behind Caddy + Rauthy forward-auth, bind only inside the bridge
+      ZIGBEE2MQTT_CONFIG_FRONTEND_ENABLED: "true"
+      ZIGBEE2MQTT_CONFIG_FRONTEND_PORT: "8080"
+      ZIGBEE2MQTT_CONFIG_FRONTEND_HOST: 0.0.0.0
+      ZIGBEE2MQTT_CONFIG_PERMIT_JOIN: "false"
+    networks:
+      - monitoring
+      - proxy

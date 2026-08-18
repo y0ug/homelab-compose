@@ -13,6 +13,58 @@ services:
     networks:
       - proxy
 
+  alert-webhook:
+    image: ghcr.io/y0ug/mqtt-notif:v0.1.5
+    container_name: alert-webhook
+    restart: unless-stopped
+    init: true
+    command: ["poetry", "run", "python", "/app/alert-webhook/receiver.py"]
+    environment:
+      APPRISE_URL: ${MQTT_NOTIF_APPRISE_URL}
+      ALERT_WEBHOOK_TOKEN_DIR: /run/secrets/alert-webhook
+      ALERT_WEBHOOK_DB: /data/alerts.sqlite3
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ./monitoring/alert-webhook:/app/alert-webhook:ro
+      - ${CONFIG_ROOT}/alert-webhook-data:/data
+      - ${CONFIG_ROOT}/alert-webhook-secrets:/run/secrets/alert-webhook:ro
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "poetry", "run", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2).read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - proxy
+
+  alert-webhook-tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: alert-webhook-tunnel
+    restart: unless-stopped
+    depends_on:
+      alert-webhook:
+        condition: service_healthy
+    command: ["tunnel", "--config", "/etc/cloudflared/config.yml", "run"]
+    volumes:
+      - ./monitoring/alert-webhook/cloudflared.yml:/etc/cloudflared/config.yml:ro
+      - ${CONFIG_ROOT}/alert-webhook-tunnel/credentials.json:/run/secrets/cloudflared/credentials.json:ro
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - proxy
+
 networks:
   proxy:
     external: true

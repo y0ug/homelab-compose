@@ -13,3 +13,6 @@ include:
   - compose.notifications.yml
   - compose.monitoring.yml
   - compose.power.yml
+  - compose.iot.yml
+  - compose.homeassistant.yml
+  - compose.monero.yml

@@ -1,0 +1,19 @@
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    container_name: homeassistant
+    restart: unless-stopped
+    # Bridge networking + explicit port (same pattern as Plex/UniFi). Mobile
+    # companion app reaches HA at hmsrv01.local:8123 (or the Caddy URL); we
+    # cannot put HA behind Rauthy forward-auth because the app can't follow
+    # OIDC redirects.
+    ports:
+      - "8123:8123"
+    volumes:
+      - ${CONFIG_ROOT}/homeassistant:/config
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      TZ: ${TZ}
+    networks:
+      - proxy
+      - monitoring

@@ -11,10 +11,11 @@ alerting:
   alertmanagers:
   - static_configs:
     - targets:
-      # - alertmanager:9093
+      - alertmanager:9093
 
 # Load rules once and periodically evaluate them according to the global 'evaluation_interval'.
 rule_files:
+  - /prometheus/rules/*.yml
 
 scrape_configs:
 
@@ -46,6 +47,13 @@ scrape_configs:
     static_configs:
       - targets: ['unpoller:9130']
 
+  - job_name: 'homeassistant'
+    scrape_interval: 45s
+    metrics_path: /api/prometheus
+    bearer_token_file: /run/secrets/homeassistant_prometheus_token
+    static_configs:
+      - targets: ['homeassistant:8123']
+
   - job_name: 'nut-exporter'
     metrics_path: /nut
     static_configs:
@@ -57,3 +65,106 @@ scrape_configs:
         target_label: instance
       - target_label: __address__
         replacement: nut-exporter:9995
+
+  # --- mazenet-infra hosts, scraped through Cloudflare Access ------------
+  # cloudflared already runs on these hosts, so metrics need no second daemon
+  # and no inbound port anywhere. Scrapes cross Cloudflare's edge, so a
+  # Cloudflare outage looks like the target being down -- the external Worker
+  # cron check is what distinguishes the two.
+  #
+  # Separate jobs because each stack owns its own Access service token, so a
+  # leak is contained to one host.
+  - job_name: 'node-vault'
+    scheme: https
+    metrics_path: /metrics
+    scrape_interval: 60s
+    static_configs:
+      - targets: ['metrics-vault.mazenet.org']
+        labels:
+          host: production-vault-01
+          role: vault
+    http_headers:
+      CF-Access-Client-Id:
+        files: ['/prometheus/cf-access/vault.id']
+      CF-Access-Client-Secret:
+        files: ['/prometheus/cf-access/vault.sec']
+
+  - job_name: 'node-auth'
+    scheme: https
+    metrics_path: /metrics
+    scrape_interval: 60s
+    static_configs:
+      - targets: ['metrics-auth.mazenet.org']
+        labels:
+          host: production-auth-01
+          role: auth
+    http_headers:
+      CF-Access-Client-Id:
+        files: ['/prometheus/cf-access/auth.id']
+      CF-Access-Client-Secret:
+        files: ['/prometheus/cf-access/auth.sec']
+
+  # Append to scrape_configs: in monitoring/prometheus/prometheus.yml.
+  #
+  # The target list is the ten forward_auth clients registered in Rauthy. Keep
+  # it in step with the `rauthy-forward-auth` imports in the Caddyfile: a site
+  # added there and forgotten here is unmonitored, and a site removed there
+  # will alert here until it is dropped.
+  - job_name: 'blackbox-forward-auth'
+    metrics_path: /probe
+    scrape_interval: 60s
+    params:
+      module: [forward_auth_redirect]
+    static_configs:
+      - targets:
+          - https://radarr.int.mazenet.org/
+          - https://sonarr.int.mazenet.org/
+          - https://prowlarr.int.mazenet.org/
+          - https://qbittorrent.int.mazenet.org/
+          - https://torrent.int.mazenet.org/
+          - https://sabnzbd.int.mazenet.org/
+          - https://usenet.int.mazenet.org/
+          - https://prometheus.int.mazenet.org/
+          - https://upsnap.int.mazenet.org/
+          - https://zigbee2mqtt.int.mazenet.org/
+        labels:
+          role: forward-auth
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  - job_name: 'blackbox-oidc'
+    metrics_path: /probe
+    scrape_interval: 60s
+    params:
+      module: [oidc_discovery]
+    static_configs:
+      - targets:
+          - https://auth.mazenet.org/auth/v1/.well-known/openid-configuration
+        labels:
+          host: production-auth-01
+          role: auth
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  # Catalogue metrics are collected close to the workers, where Docker DNS can
+  # discover every replica. The central server federates those bounded series
+  # over the private tailnet instead of duplicating credentials and discovery.
+  - job_name: 'catalogue-federate'
+    scrape_interval: 15s
+    honor_labels: true
+    metrics_path: /federate
+    params:
+      'match[]':
+        - '{job=~"catalogue-.*"}'
+    static_configs:
+      - targets: ['100.64.0.2:9090']

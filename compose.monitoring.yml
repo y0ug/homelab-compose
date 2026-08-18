@@ -24,6 +24,8 @@ services:
     volumes:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ${CONFIG_ROOT}/prometheus:/prometheus
+    secrets:
+      - homeassistant_prometheus_token
     networks:
       - monitoring
       - proxy
@@ -152,7 +154,45 @@ services:
     networks:
       - monitoring
 
+  alertmanager:
+    image: quay.io/prometheus/alertmanager:v0.28.1
+    container_name: alertmanager
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    volumes:
+      - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      # Holds Alertmanager's notification log and silences, and also the SMTP
+      # password file that alertmanager.yml reads.
+      - ${CONFIG_ROOT}/alertmanager:/alertmanager
+    networks:
+      - monitoring
+
+  # Append to the services: block of compose.monitoring.yml.
+  #
+  # `monitoring` reaches Prometheus; the probes themselves egress to the public
+  # hostnames, so this needs no place on the `proxy` network. That is
+  # deliberate: probing the public URL exercises the whole path a real user
+  # takes (Cloudflare -> tunnel -> Caddy -> forward_auth -> Rauthy), where
+  # probing Caddy directly on the LAN would have missed nothing on Aug 15 but
+  # would miss a tunnel failure.
+  blackbox:
+    image: quay.io/prometheus/blackbox-exporter:v0.25.0
+    container_name: blackbox
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/blackbox/blackbox.yml
+    volumes:
+      - ./monitoring/blackbox/blackbox.yml:/etc/blackbox/blackbox.yml:ro
+    networks:
+      - monitoring
+
 networks:
   monitoring:
   proxy:
     external: true
+
+secrets:
+  homeassistant_prometheus_token:
+    environment: HOMEASSISTANT_PROMETHEUS_TOKEN

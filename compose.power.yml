@@ -27,3 +27,27 @@ services:
       TZ: ${TZ}
     networks:
       - monitoring
+
+  upsnap:
+    image: ghcr.io/seriousm4x/upsnap:5
+    container_name: upsnap
+    restart: unless-stopped
+    # network_mode: host is required so WOL magic-packet broadcasts hit the LAN
+    # (NAT'd Docker bridges drop them). To avoid exposing the UI on every host
+    # interface, UPSNAP_HTTP_LISTEN binds only to the docker0 gateway IP
+    # (172.17.0.1) — that is what `host-gateway` resolves to from Caddy's
+    # extra_hosts entry, so Caddy reaches it via host.docker.internal:8090,
+    # while LAN clients on 10.83.x.x have no route to 172.17.0.1.
+    network_mode: host
+    user: "${PUID}:${PGID}"
+    cap_add:
+      - NET_RAW
+    cap_drop:
+      - ALL
+    environment:
+      TZ: ${TZ}
+      UPSNAP_HTTP_LISTEN: 172.17.0.1:8090
+      UPSNAP_SCAN_RANGE: ${UPSNAP_SCAN_RANGE}
+      UPSNAP_INTERVAL: "*/30 * * * * *"
+    volumes:
+      - ${CONFIG_ROOT}/upsnap/data:/app/pb_data

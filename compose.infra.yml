@@ -15,13 +15,13 @@ services:
       - ${CONFIG_ROOT}/caddy/data:/data
       - ${CONFIG_ROOT}/caddy/config:/config
     networks:
-      proxy:
-        # Split-horizon: containers on `proxy` resolve the public auth hostname to
-        # Caddy (which serves it with a valid cert and proxies rauthy:8080), so
-        # server-to-server OIDC backchannels (e.g. Grafana) never egress through
-        # Cloudflare. Browsers still reach it publicly via the tunnel.
-        aliases:
-          - auth.${EXTERNAL_DOMAIN}
+      # No `auth.${EXTERNAL_DOMAIN}` alias here. It used to resolve the public
+      # auth hostname to Caddy so OIDC backchannels stayed on the LAN, back when
+      # rauthy ran on this host. Rauthy now runs on production-auth-01, so the
+      # alias only pointed Grafana's token exchange at a dead upstream (502).
+      - proxy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       TZ: ${TZ}
       DOMAIN: ${DOMAIN}

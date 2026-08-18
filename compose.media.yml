@@ -18,6 +18,26 @@ services:
     networks:
       - proxy
 
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    container_name: jellyfin
+    restart: unless-stopped
+    ports:
+      - "8096:8096"
+    environment:
+      TZ: ${TZ}
+    user: ${PUID}:${PGID}
+    group_add:
+      - "${RENDER_GID}"
+    volumes:
+      - ${CONFIG_ROOT}/jellyfin/config:/config
+      - ${CONFIG_ROOT}/jellyfin/cache:/cache
+      - ${MEDIA_ROOT}:/data
+    devices:
+      - /dev/dri:/dev/dri
+    networks:
+      - proxy
+
   radarr:
     image: ghcr.io/hotio/radarr:latest
     container_name: radarr

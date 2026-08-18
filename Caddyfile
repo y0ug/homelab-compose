@@ -6,45 +6,57 @@
 }
 
 # Forward-auth snippet — gates a site behind Rauthy. Takes two args:
-#   {args[0]} = Rauthy OIDC client_id (must match compose bootstrap)
+#   {args[0]} = Rauthy OIDC client_id (must match the client on production-auth-01)
 #   {args[1]} = upstream host:port to proxy to when authorized
+#
+# Rauthy no longer runs on this host; it lives on production-auth-01 behind its
+# own tunnel. The upstream is therefore the public hostname, and the Host header
+# must be rewritten to it — the tunnel routes on hostname, so leaving the app's
+# own Host in place would not reach Rauthy at all.
+#
+# The callback still lands on the app's own hostname (that is what the client's
+# redirect URI says), and the /auth/v1/clients/* handler below proxies it on, so
+# Rauthy's session cookie is still set on the app domain.
 (rauthy-forward-auth) {
 	handle /auth/v1/clients/* {
-		reverse_proxy rauthy:8080 {
+		reverse_proxy https://auth.{$EXTERNAL_DOMAIN} {
+			header_up Host auth.{$EXTERNAL_DOMAIN}
 			header_up X-Forwarded-Method {method}
 			header_up X-Forwarded-Uri {uri}
 		}
 	}
 	handle {
-		forward_auth rauthy:8080 {
+		forward_auth https://auth.{$EXTERNAL_DOMAIN} {
 			uri /auth/v1/clients/{args[0]}/forward_auth?redirect_state=302
 			copy_headers x-forwarded-user x-forwarded-user-groups x-forwarded-user-email
+			header_up Host auth.{$EXTERNAL_DOMAIN}
 		}
 		reverse_proxy {args[1]}
 	}
 }
 
 # -- Auth --
-# Public canonical hostname. Rauthy's PUB_URL is auth.{$EXTERNAL_DOMAIN}; this vhost
-# lets LAN clients reach Rauthy directly (split-horizon) so internal SSO survives a
-# Cloudflare tunnel outage. Externally the same hostname arrives via the tunnel
-# (cloudflared -> rauthy:8080). Must NOT sit behind forward-auth — it IS the IdP.
-auth.{$EXTERNAL_DOMAIN} {
-	import internal
-	reverse_proxy rauthy:8080
-}
-
-# Internal-only alias kept as a fallback entrypoint; Rauthy 302s to the canonical
-# auth.{$EXTERNAL_DOMAIN} for anything that builds URLs from PUB_URL.
+# There is deliberately no auth.{$EXTERNAL_DOMAIN} vhost here. It used to serve
+# the local rauthy container for split-horizon LAN access; that container is
+# gone and the hostname now resolves to production-auth-01 via Cloudflare. A
+# vhost for it on this host would proxy to the name it is serving — a loop.
+#
+# Internal-only alias kept as a fallback entrypoint. A redirect rather than a
+# proxy: this host is not the IdP any more and should not pretend to be one.
 auth.{$DOMAIN} {
 	import internal
-	reverse_proxy rauthy:8080
+	redir https://auth.{$EXTERNAL_DOMAIN}{uri}
 }
 
 # -- Media --
 plex.{$DOMAIN} {
 	import internal
 	reverse_proxy plex:32400
+}
+
+jellyfin.{$DOMAIN} {
+	import internal
+	reverse_proxy jellyfin:8096
 }
 
 qbittorrent.{$DOMAIN} {
@@ -101,4 +113,22 @@ unifi.{$DOMAIN} {
                         tls_insecure_skip_verify
                 }
         }
+}
+
+# UpSnap runs on the host, not in a container, hence host.docker.internal.
+upsnap.{$DOMAIN} {
+	import internal
+	import rauthy-forward-auth upsnap host.docker.internal:8090
+}
+
+zigbee2mqtt.{$DOMAIN} {
+	import internal
+	import rauthy-forward-auth zigbee2mqtt zigbee2mqtt:8080
+}
+
+# Home Assistant — kept off Rauthy forward-auth because the Companion mobile
+# app can't follow OIDC redirects (same rationale as Plex/UniFi).
+homeassistant.{$DOMAIN} {
+	import internal
+	reverse_proxy homeassistant:8123
 }

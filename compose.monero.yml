@@ -1,0 +1,20 @@
+services:
+  monerod:
+    image: ghcr.io/sethforprivacy/simple-monerod:latest
+    container_name: monerod
+    restart: unless-stopped
+    user: "${PUID}:${PGID}"
+    command:
+      - --data-dir=/home/monero/.bitmonero
+      - --rpc-restricted-bind-ip=0.0.0.0
+      - --rpc-restricted-bind-port=18089
+      - --no-igd
+      - --no-zmq
+      - --enable-dns-blocklist
+      - --ban-list=/home/monero/ban_list.txt
+      - --log-level=0
+    volumes:
+      - /mnt/data/blockchains:/home/monero/.bitmonero
+    ports:
+      - "18080:18080"
+      - "10.83.20.5:18089:18089"

@@ -32,6 +32,8 @@ Raw `docker compose` will leave every `${SECRET}` unset and also won't pick up t
 docker compose restart <service-name>
 ```
 
+**After editing a bind-mounted config file, `docker restart` the service — an app-level reload is not enough.** Every single-file bind mount here (`Caddyfile`, `prometheus.yml`, `alertmanager.yml`, `blackbox.yml`, `server.yml`, …) is bound by *inode*, and editors replace the file rather than writing through it, so the container keeps reading the file it was started with. `caddy reload`, `POST /-/reload` and `SIGHUP` all succeed and log "configuration loaded" while re-reading the **old** contents — the failure is completely silent. Directory mounts (`monitoring/grafana/provisioning`, `monitoring/ntfy/templates`) don't have this problem.
+
 ## Secrets
 
 Secrets live in Bitwarden Secrets Manager, not the host env file. The BWS access token and project ID are in `$HOME/.bws.env` (mode 600, outside the repo). `hosts/<hostname>.env` holds only non-secret host configuration (paths, domain, TZ, PUID, MQTT endpoint, etc.).

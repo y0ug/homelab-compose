@@ -1,0 +1,56 @@
+# Custom rendering for Alertmanager's webhook payload.
+#
+# ntfy ships a built-in `alertmanager` template, and this started as a copy of
+# it. Two things made it worth owning:
+#
+#   1. The built-in prints "Ends at: 0001-01-01T00:00:00Z" on every firing
+#      alert. Alertmanager always sends the zero time for an alert that has not
+#      ended, and `{{ if .endsAt }}` is true for a non-empty string.
+#   2. Only a template can set `priority`. Without it every notification lands
+#      at priority 3 and a critical page is indistinguishable from a warning on
+#      the phone -- the same failure mode as routing everything to one inbox,
+#      which is the reason ntfy was added at all. Doing this with Alertmanager
+#      routes instead would mean a separate receiver per severity.
+#
+# Selected with ?template=mazenet-alerts (the filename). To fall back to the
+# built-in, point alertmanager.yml at ?template=alertmanager and nothing else
+# needs to change.
+#
+# severity comes from the alert rules in ${CONFIG_ROOT}/prometheus/rules/ and is
+# not guaranteed to be set, hence the `default` guards -- a rule with no
+# severity label must still notify, just not urgently.
+title: |
+  {{- $first := first .alerts }}
+  {{- $sev := ($first.labels.severity | default "") }}
+  {{- if eq .status "firing" }}
+  {{- if eq $sev "critical" }}🚨 {{ else }}⚠️ {{ end }}{{ $first.labels.alertname }}
+  {{- if gt (len .alerts) 1 }} (+{{ sub (len .alerts) 1 }} more){{ end }}
+  {{- else if eq .status "resolved" }}
+  {{- "✅ Resolved: " }}{{ $first.labels.alertname }}
+  {{- if gt (len .alerts) 1 }} (+{{ sub (len .alerts) 1 }} more){{ end }}
+  {{- else }}
+  {{- fail "Unsupported Alertmanager status." }}
+  {{- end }}
+message: |
+  {{- range .alerts }}
+  {{ .labels.alertname }} on {{ .labels.instance | default "-" }}
+  {{ .labels.severity | default "no severity" }} · since {{ .startsAt }}
+  {{- if not (hasPrefix "0001" (.endsAt | default "")) }}
+  ended {{ .endsAt }}
+  {{- end }}
+  {{- with .annotations.summary }}
+  {{ . }}
+  {{- end }}
+  {{- with .annotations.description }}
+  {{ . }}
+  {{- end }}
+  {{- with .generatorURL }}
+  {{ . }}
+  {{- end }}
+  {{ end }}
+priority: |
+  {{- $sev := ((first .alerts).labels.severity | default "") }}
+  {{- if eq .status "resolved" }}3
+  {{- else if eq $sev "critical" }}5
+  {{- else if eq $sev "warning" }}4
+  {{- else }}3{{ end }}

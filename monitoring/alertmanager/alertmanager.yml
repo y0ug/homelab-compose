@@ -48,3 +48,27 @@ receivers:
         auth_password_file: /alertmanager/smtp_password
         require_tls: true
         send_resolved: true
+    # ntfy, in addition to email rather than instead of it: email is the path
+    # that is known to work, and a misconfigured push channel should not be
+    # able to cost an alert.
+    #
+    # ?template= is what turns the raw webhook JSON (unreadable on a phone) into
+    # a notification. mazenet-alerts is monitoring/ntfy/templates/, a local copy
+    # of ntfy's built-in `alertmanager` template that also maps severity to ntfy
+    # priority. Swapping it for ?template=alertmanager falls back to the
+    # built-in and needs no other change.
+    webhook_configs:
+      - url: http://ntfy:2586/alerts?template=mazenet-alerts
+        send_resolved: true
+        # ntfy rejects messages over 4 KiB with a 400, and a group of alerts
+        # renders past that quickly. Truncating loses the tail (Alertmanager
+        # appends a synthetic "N alerts truncated" entry); not truncating loses
+        # the whole notification.
+        max_alerts: 5
+        http_config:
+          authorization:
+            type: Bearer
+            # Same shape as the SMTP password above: the secret is a 0400 file
+            # in the already-mounted data dir, so this config stays committable
+            # and no second mount is needed.
+            credentials_file: /alertmanager/ntfy_token

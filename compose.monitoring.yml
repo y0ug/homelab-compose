@@ -188,6 +188,49 @@ services:
     networks:
       - monitoring
 
+  # Push notifications for Alertmanager. Lives here rather than in
+  # compose.notifications.yml because Alertmanager only sits on `monitoring`,
+  # and that file declares nothing but `proxy`.
+  #
+  # Pinned, not :latest — the built-in `alertmanager` message template that
+  # alertmanager.yml posts to arrived in v2.14 and is a versioned behaviour we
+  # depend on for the notifications to be readable.
+  ntfy:
+    image: binwiederhier/ntfy:v2.27.0
+    container_name: ntfy
+    restart: unless-stopped
+    command: serve
+    user: "${PUID}:${PGID}"
+    environment:
+      TZ: ${TZ}
+      # Set here rather than in server.yml so the config file stays free of
+      # host-specific domains. Used for iOS poll requests and message links.
+      NTFY_BASE_URL: https://ntfy.${EXTERNAL_DOMAIN}
+      # Provisioned declaratively from BWS. Compose does not re-interpolate the
+      # value of a variable, which is what makes it safe to pass bcrypt hashes
+      # (full of $) through here.
+      NTFY_AUTH_USERS: ${NTFY_AUTH_USERS}
+      NTFY_AUTH_TOKENS: ${NTFY_AUTH_TOKENS}
+    volumes:
+      - ./monitoring/ntfy/server.yml:/etc/ntfy/server.yml:ro
+      # /etc/ntfy/templates is ntfy's default template-dir; a template is
+      # selected by its filename, e.g. ?template=mazenet-alerts.
+      - ./monitoring/ntfy/templates:/etc/ntfy/templates:ro
+      # auth.db (users, tokens, ACL) and cache.db (message history).
+      - ${CONFIG_ROOT}/ntfy:/var/lib/ntfy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:2586/v1/health | grep -Eo '\"healthy\"\\s*:\\s*true'"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      # `monitoring` for Alertmanager's webhook and Prometheus' scrape of :9095;
+      # `proxy` for Caddy on the LAN and for cloudflared, which serves the
+      # public hostname straight from here without passing through Caddy.
+      - monitoring
+      - proxy
+
 networks:
   monitoring:
   proxy:

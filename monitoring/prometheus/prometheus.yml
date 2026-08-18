@@ -168,3 +168,12 @@ scrape_configs:
         - '{job=~"catalogue-.*"}'
     static_configs:
       - targets: ['100.64.0.2:9090']
+
+  # The notification path itself. ntfy going down is silent by nature — the
+  # alert about it would be the thing that cannot be delivered — so scrape it
+  # and let the email receiver carry that one.
+  # Port 9095, not 2586: ntfy serves /metrics unauthenticated, so it is kept on
+  # a second listener that is never published or proxied.
+  - job_name: 'ntfy'
+    static_configs:
+      - targets: ['ntfy:9095']

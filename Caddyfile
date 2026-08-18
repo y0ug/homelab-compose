@@ -132,3 +132,18 @@ homeassistant.{$DOMAIN} {
 	import internal
 	reverse_proxy homeassistant:8123
 }
+
+# ntfy — LAN/tailnet entrypoint only. The public hostname
+# (ntfy.{$EXTERNAL_DOMAIN}, which is what the phones are pointed at) is routed
+# by cloudflared straight to ntfy:2586 and never passes through here.
+#
+# No forward-auth: ntfy has its own token/user auth, is configured deny-all,
+# and its mobile apps can't follow OIDC redirects anyway (as with Plex/HA).
+ntfy.{$DOMAIN} {
+	import internal
+	reverse_proxy ntfy:2586 {
+		# Subscriptions are long-lived websocket/ndjson streams. Buffering them
+		# delays every notification by an arbitrary amount.
+		flush_interval -1
+	}
+}

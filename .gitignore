@@ -28,6 +28,17 @@ secrets*
 *.sqlite-journal
 *.db
 
+# Ad-hoc backups made before editing a config in place (compose.*.yml.bak-*,
+# prometheus.yml.bak2-*, ...). Git is the backup — these are never committed.
+*.bak
+*.bak-*
+*.bak2-*
+*.orig
+*.rej
+
+# Captured stdout/stderr from long-running host scripts (reencode-run.out)
+*.out
+
 # Claude Code local harness state
 .claude/
 

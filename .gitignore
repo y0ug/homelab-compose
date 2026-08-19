@@ -32,6 +32,7 @@ secrets*
 # prometheus.yml.bak2-*, ...). Git is the backup — these are never committed.
 *.bak
 *.bak-*
+*.pre-*
 *.bak2-*
 *.orig
 *.rej

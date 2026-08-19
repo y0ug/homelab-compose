@@ -99,6 +99,15 @@ grafana.{$DOMAIN} {
 	reverse_proxy grafana:3000
 }
 
+# Public operator UI. Cloudflare Tunnel connects to Caddy over the private
+# Docker network with origin TLS. Alertmanager has no native authentication
+# and exposes mutation APIs, so every request must pass Rauthy's advanced
+# forward-auth client.
+alertmanager.{$EXTERNAL_DOMAIN} {
+	import internal
+	import rauthy-forward-auth alertmanager alertmanager:9093
+}
+
 prometheus.{$DOMAIN} {
 	import internal
 	import rauthy-forward-auth prometheus prometheus:9090

@@ -3,9 +3,14 @@ networks:
   proxy:
     name: proxy
 
+# Rauthy is deliberately absent. It moved to production-auth-01 in 2026-08
+# and serves auth.mazenet.org from there; the Caddyfile's forward-auth snippet
+# proxies to the public hostname. compose.auth.yml stayed in this list for a
+# while after the move, which meant any `./dc up -d` would have started a
+# second Rauthy with the same PUB_URL and the same ENC_KEYS against the stale
+# local Hiqlite directory. Do not add it back.
 include:
   - compose.infra.yml
-  - compose.auth.yml
   - compose.media.yml
   - compose.downloads.yml
   - compose.network.yml

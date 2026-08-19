@@ -1,7 +1,71 @@
 #!/usr/bin/env bash
+# Run docker compose with this host's secrets injected.
+#
+# Secrets come from Infisical (project mazenet-home, environment prod), which
+# is self-hosted at infisical.mazenet.org and operated by mazenet-infra. They
+# used to come from Bitwarden Secrets Manager; see mazenet-infra PLAN.md
+# Phase 7 for why they moved and how to roll back.
+#
+# Raw `docker compose` leaves every ${SECRET} and ${CONFIG_ROOT} unset, which
+# fails as `invalid spec: :/data: empty section between colons` -- a message
+# that looks like a broken compose file rather than a missing environment.
+#
+# Compose interpolates ${VAR} at up/create time only, so secrets are baked into
+# containers when they are created. Container restarts, Docker daemon restarts
+# and host reboots do NOT need Infisical -- only ./dc up, ./dc build and
+# anything else that recreates a container. That is why nothing wires this into
+# boot.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
-set -a; . "$HOME/.bws.env"; set +a
+
+# Both infisical and bws live in ~/.local/bin, which only the login shell adds
+# to PATH. A non-interactive `ssh host './dc ...'` therefore could not find
+# them, and every caller had to remember to export PATH first. Do it here
+# instead: the wrapper knows where its own tools are.
+case ":$PATH:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) PATH="$HOME/.local/bin:$PATH"; export PATH ;;
+esac
+
+CRED="$HOME/.infisical.env"
+[ -f "$CRED" ] || { echo "dc: missing $CRED (machine identity for Infisical)" >&2; exit 1; }
+set -a; . "$CRED"; set +a
+
 HOST_ENV="hosts/$(hostname -s).env"
 [ -f "$HOST_ENV" ] || { echo "dc: missing $HOST_ENV (create it for this host)" >&2; exit 1; }
-exec bws run --project-id "$BWS_PROJECT_ID" -- docker compose --env-file "$HOST_ENV" "$@"
+
+# Exchange the machine identity for a short-lived token ourselves rather than
+# letting the CLI do it. Two reasons:
+#
+#   1. `infisical login --client-secret ...` puts the credential in argv, where
+#      ps shows it to every user on the box.
+#   2. Without an explicit token the CLI finds no keyring session, decides a
+#      human is present, and blocks on an interactive browser login -- which
+#      over SSH hangs until killed rather than failing.
+#
+# The credential reaches curl on stdin and python3 through the environment, so
+# it is never an argument to anything.
+login_body=$(python3 -c 'import json, os, sys; json.dump({"clientId": os.environ["INFISICAL_UNIVERSAL_AUTH_CLIENT_ID"], "clientSecret": os.environ["INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET"]}, sys.stdout)')
+login_response=$(printf '%s' "$login_body" | curl -sS --max-time 20 \
+  -X POST "$INFISICAL_DOMAIN/api/v1/auth/universal-auth/login" \
+  -H 'Content-Type: application/json' --data-binary @-)
+unset login_body
+
+INFISICAL_TOKEN=$(printf '%s' "$login_response" \
+  | python3 -c 'import json, sys; print(json.load(sys.stdin).get("accessToken", ""))')
+if [ -z "$INFISICAL_TOKEN" ]; then
+  # Print the server's message, never the request: the request is a credential.
+  echo "dc: Infisical login failed: $(printf '%s' "$login_response" \
+    | python3 -c 'import json, sys; print(json.load(sys.stdin).get("message", "unparseable response"))' 2>/dev/null)" >&2
+  exit 1
+fi
+export INFISICAL_TOKEN
+unset login_response
+
+exec infisical run \
+  --domain "$INFISICAL_DOMAIN" \
+  --projectId "$INFISICAL_PROJECT_ID" \
+  --env "$INFISICAL_ENVIRONMENT" \
+  --path / \
+  --silent \
+  -- docker compose --env-file "$HOST_ENV" "$@"

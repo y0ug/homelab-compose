@@ -54,3 +54,15 @@ Thumbs.db
 
 # Cloudflare root API token (secret) — never commit
 cf-root.env
+
+# Owned and delivered by mazenet-infra (ansible/roles/observability), not by
+# this repository. Both copies existed for a while and drifted; one of the
+# alert rule files was not in any repository at all. Do not re-add them here
+# -- change them in mazenet-infra and run `scripts/mansible.sh home`.
+#
+# The seams that stay here: the Caddyfile carries the forward-auth routes for
+# grafana, prometheus and alertmanager, and compose.notifications.yml defines
+# the alert-webhook service whose code mazenet-infra delivers. Adding or
+# removing a gated monitoring site touches both repositories.
+/compose.monitoring.yml
+/monitoring/

@@ -6,6 +6,37 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Docker Compose homelab stack. All services are defined in one `docker-compose.yml`. Non-secret host config lives in `hosts/<hostname>.env` (committed, one file per machine); secrets live in Infisical and are injected at runtime by the `./dc` wrapper.
 
+## Who owns what
+
+This repository owns the media, downloads, storage, IoT, Home Assistant,
+network, power, edge (Caddy + cloudflared) and notification halves of the
+stack.
+
+**`mazenet-infra` owns observability.** `compose.monitoring.yml` and the whole
+`monitoring/` tree are delivered here by `ansible/roles/observability` in that
+repository and are gitignored in this one. They are still on disk and the
+stack still runs them; they are simply not this repository's copy to edit.
+Change them there and run `scripts/mansible.sh home`. Editing them here works
+until the next converge silently reverts it.
+
+That split exists because the same files were being maintained in two places
+and had drifted, and because `catalogue-alerts.yml` -- MakersBrain's alert
+rules -- was living on this host in no repository at all.
+
+Two seams stay here, and both are load-bearing:
+
+- The **Caddyfile** carries the `rauthy-forward-auth` routes for `grafana`,
+  `prometheus` and `alertmanager`. Adding or removing a gated monitoring site
+  touches both repositories.
+- **`compose.notifications.yml`** defines the `alert-webhook` service, whose
+  code (`monitoring/alert-webhook/receiver.py`) mazenet-infra delivers. The
+  container is defined here; what it does is defined there.
+
+The Prometheus alert rules are a third case: they never lived in the compose
+tree at all. Prometheus globs them out of its own data volume at
+`${CONFIG_ROOT}/prometheus/rules/`, which is why they escaped version control
+until 2026-08-19. mazenet-infra installs them.
+
 ## Commands
 
 Always use `./dc` instead of raw `docker compose`. The wrapper:

@@ -1,7 +1,0 @@
-tunnel: e5d054a7-0ccf-45fa-a175-1ca616c90c31
-credentials-file: /run/secrets/cloudflared/credentials.json
-
-ingress:
-  - hostname: alerts.mazenet.org
-    service: http://alert-webhook:8080
-  - service: http_status:404
